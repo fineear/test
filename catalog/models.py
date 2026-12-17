@@ -48,10 +48,17 @@ class Product(models.Model):
     def __str__(self):
         return self.name
 
+    def _is_prefetched(self, relation):
+        """뷰가 prefetch_related로 이 관계를 미리 가져왔는지(가져왔으면 쿼리 없이 .all()을 쓴다)."""
+        return relation in getattr(self, "_prefetched_objects_cache", {})
+
     @property
     def ingredient_names(self):
         """재료 이름을 가나다순으로 최대 3개, 나머지는 '외 N개'로 줄인다. (요구사항 R3)"""
-        names = [i.name for i in self.ingredients.order_by("name")]
+        if self._is_prefetched("ingredients"):
+            names = sorted(i.name for i in self.ingredients.all())
+        else:
+            names = [i.name for i in self.ingredients.order_by("name")]
         if len(names) <= 3:
             return ", ".join(names)
         return f"{', '.join(names[:3])} 외 {len(names) - 3}개"
@@ -59,17 +66,24 @@ class Product(models.Model):
     @property
     def stock_total(self):
         """영업 중인 매장의 재고만 더한다. 휴업 매장 재고는 팔 수 없으므로 빼야 한다. (요구사항 R4)"""
+        if self._is_prefetched("stocks"):
+            return sum(s.quantity for s in self.stocks.all() if s.store.is_open)
         total = self.stocks.filter(store__is_open=True).aggregate(total=Sum("quantity"))["total"]
         return total or 0
 
     @property
     def rating_summary(self):
         """숨김 리뷰를 뺀 평균 별점을 소수 첫째 자리까지(둘째 자리에서 반올림) 보여 준다. (요구사항 R5)"""
-        agg = self.reviews.filter(is_hidden=False).aggregate(total=Sum("rating"), count=Count("id"))
-        if not agg["count"]:
+        if self._is_prefetched("reviews"):
+            ratings = [r.rating for r in self.reviews.all() if not r.is_hidden]
+            total, count = sum(ratings), len(ratings)
+        else:
+            agg = self.reviews.filter(is_hidden=False).aggregate(total=Sum("rating"), count=Count("id"))
+            total, count = agg["total"], agg["count"]
+        if not count:
             return "리뷰 없음"
-        average = (Decimal(agg["total"]) / Decimal(agg["count"])).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-        return f"{average} ({agg['count']})"
+        average = (Decimal(total) / Decimal(count)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        return f"{average} ({count})"
 
 
 class Stock(models.Model):
