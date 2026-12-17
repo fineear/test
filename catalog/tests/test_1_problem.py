@@ -18,7 +18,8 @@ def count_queries(client, url="/products/"):
 
 
 class ProductListQueryTest(TestCase):
-    # 목록을 여는 쿼리 수가 상품 수와 무관하다
+    # 기능: 목록을 여는 쿼리 수가 상품 수와 무관하다 (G1) · F-CATALOG-009 · T-CATALOG-009-REG-001
+    # 경우: 상품 5개 → 25개로 늘려도 쿼리 수 증가 0, 8개 이하
     def test_g1_query_count_independent_of_products(self):
         category = make_products(5)[0].category
         few, _ = count_queries(self.client)
@@ -31,7 +32,8 @@ class ProductListQueryTest(TestCase):
         )
         self.assertLessEqual(many, MAX_QUERIES, f"상품 25개 → 쿼리 {many}개. {MAX_QUERIES}개 이하여야 한다")
 
-    # 목록을 여는 쿼리 수가 상품 수와 무관하다
+    # 기능: 목록을 여는 쿼리 수가 상품 수와 무관하다 (G1) · F-CATALOG-009 · T-CATALOG-009-REG-002
+    # 경우: 상품 25개 → 목록 25줄(자르기 · 페이지 나누기 없음)
     def test_g1_all_rows_still_shown(self):
         # 쿼리를 줄이려고 행을 자르거나 페이지를 나누면 안 된다(제약 1)
         category = make_products(5)[0].category
